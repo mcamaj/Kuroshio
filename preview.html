@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Kuroshio — Aquarium</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #031524; }
+    canvas { display: block; width: 100vw; height: 100vh; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <script>
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+
+    let W = window.innerWidth;
+    let H = window.innerHeight;
+    const rand = (a, b) => a + Math.random() * (b - a);
+    const randInt = (a, b) => Math.floor(rand(a, b + 1));
+
+    let fishes = [];
+    let bubbles = [];
+    let plants = [];
+    let pebbles = [];
+    let rays = [];
+
+    function pickTarget(f) {
+      const mx = f.size * 2.5 + 40;
+      f.targetX = rand(mx, Math.max(mx + 10, W - mx));
+      f.targetY = rand(60 + f.size, Math.max(80 + f.size, H - 100 - f.size));
+      f.baseSpeed = rand(42, 105) / Math.sqrt(f.size / 30);
+      f.timer = rand(2.5, 6.5);
+    }
+
+    function init() {
+      W = canvas.width = window.innerWidth;
+      H = canvas.height = window.innerHeight;
+      const area = Math.max(0.4, Math.min(2.2, (W * H) / (1920 * 1080)));
+
+      // Multi-species aquarium fish
+      fishes = Array.from({ length: Math.max(8, Math.floor(18 * area)) }, () => {
+        const species = randInt(0, 4);
+        let size = rand(24, 46);
+        if (species === 3) size *= 0.65; // Neon Tetra
+        if (species === 4) size *= 1.15; // Angelfish
+
+        const palettes = [
+          { top: '#f55d1a', belly: '#ffb870', fin: 'rgba(255, 140, 50, 0.82)', stripe: '#ffffff' },   // Clownfish
+          { top: '#125ec9', belly: '#3aa0ff', fin: 'rgba(245, 215, 50, 0.85)', stripe: '#141c38' },   // Blue Tang
+          { top: '#ff8811', belly: '#ffd27a', fin: 'rgba(255, 195, 95, 0.78)', stripe: null },        // Goldfish
+          { top: '#16b8f3', belly: '#e0f7ff', fin: 'rgba(180, 235, 255, 0.75)', stripe: '#ef2b48' },  // Neon Tetra
+          { top: '#d9c698', belly: '#f5ebd6', fin: 'rgba(220, 200, 155, 0.78)', stripe: '#2d2d38' }   // Angelfish
+        ];
+        const pal = palettes[species];
+        const f = {
+          species,
+          size,
+          x: rand(80, W - 80),
+          y: rand(80, H - 110),
+          vx: rand(-40, 40),
+          vy: rand(-12, 12),
+          phase: rand(0, Math.PI * 2),
+          pal,
+          targetX: 0,
+          targetY: 0,
+          baseSpeed: 60,
+          timer: 0
+        };
+        pickTarget(f);
+        return f;
+      });
+
+      bubbles = Array.from({ length: Math.max(16, Math.floor(40 * area)) }, () => ({
+        x: rand(20, W - 20),
+        y: rand(0, H),
+        r: rand(2.5, 7.5),
+        speed: rand(35, 85),
+        phase: rand(0, Math.PI * 2),
+        amp: rand(6, 18)
+      }));
+
+      plants = Array.from({ length: Math.max(7, Math.floor(16 * area)) }, () => ({
+        x: rand(20, W - 20),
+        h: rand(H * 0.18, H * 0.44),
+        w: rand(12, 24),
+        phase: rand(0, Math.PI * 2),
+        blades: randInt(3, 6),
+        g: randInt(105, 165)
+      }));
+
+      pebbles = Array.from({ length: Math.max(35, Math.floor(100 * area)) }, () => ({
+        x: rand(0, W),
+        y: rand(H - 54, H - 6),
+        rx: rand(7, 24),
+        ry: rand(4, 12),
+        shade: randInt(70, 135)
+      }));
+
+      rays = Array.from({ length: 8 }, () => ({
+        x: rand(0, W),
+        w: rand(80, 220),
+        slant: rand(120, 280),
+        alpha: rand(0.05, 0.11),
+        speed: rand(8, 20) * (Math.random() < 0.5 ? 1 : -1)
+      }));
+    }
+
+    window.addEventListener('resize', init);
+    init();
+
+    function drawFish(f) {
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      const facing = f.vx >= 0 ? 1 : -1;
+      ctx.scale(facing, 1);
+      ctx.rotate(Math.atan2(f.vy, Math.max(25, Math.abs(f.vx))) * 0.4);
+
+      const s = f.size;
+      const wag = Math.sin(f.phase) * (s * 0.15);
+      const bodyH = f.species === 4 ? s * 0.72 : s * 0.44;
+
+      // Tail fin
+      ctx.fillStyle = f.pal.fin;
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.72, 0);
+      ctx.quadraticCurveTo(-s * 1.05, -bodyH * 0.65 + wag, -s * 1.28, -bodyH * 0.7 + wag);
+      ctx.quadraticCurveTo(-s * 1.06, wag * 0.5, -s * 1.28, bodyH * 0.7 + wag);
+      ctx.quadraticCurveTo(-s * 1.05, bodyH * 0.65 + wag, -s * 0.72, 0);
+      ctx.fill();
+
+      // Dorsal & Ventral fins
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.3, -bodyH * 0.42);
+      ctx.quadraticCurveTo(s * 0.05, -bodyH * 0.92 + wag * 0.25, s * 0.32, -bodyH * 0.38);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.25, bodyH * 0.38);
+      ctx.quadraticCurveTo(-s * 0.02, bodyH * 0.82 - wag * 0.2, s * 0.2, bodyH * 0.36);
+      ctx.closePath();
+      ctx.fill();
+
+      // Countershaded body
+      const grad = ctx.createLinearGradient(0, -bodyH * 0.55, 0, bodyH * 0.55);
+      grad.addColorStop(0, f.pal.top);
+      grad.addColorStop(1, f.pal.belly);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, s * 0.85, bodyH * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Species markings
+      if (f.pal.stripe) {
+        ctx.fillStyle = f.pal.stripe;
+        if (f.species === 0 || f.species === 4) {
+          ctx.fillRect(s * 0.2, -bodyH * 0.46, s * 0.14, bodyH * 0.92);
+          ctx.fillRect(-s * 0.26, -bodyH * 0.48, s * 0.14, bodyH * 0.96);
+        } else if (f.species === 3) {
+          ctx.fillRect(-s * 0.65, 0, s * 0.75, bodyH * 0.26);
+        }
+      }
+
+      // Pectoral fin
+      ctx.fillStyle = f.pal.fin;
+      ctx.beginPath();
+      ctx.moveTo(s * 0.16, bodyH * 0.08);
+      ctx.lineTo(-s * 0.18, bodyH * 0.34 + wag * 0.35);
+      ctx.lineTo(-s * 0.04, bodyH * 0.04);
+      ctx.closePath();
+      ctx.fill();
+
+      // Eye
+      const er = s * 0.11;
+      ctx.fillStyle = '#f5f8ff';
+      ctx.beginPath();
+      ctx.arc(s * 0.46, -bodyH * 0.14, er, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#0f1419';
+      ctx.beginPath();
+      ctx.arc(s * 0.49, -bodyH * 0.14, er * 0.55, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    let last = performance.now();
+    function frame(now) {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const t = now / 1000;
+
+      // Update
+      for (const r of rays) {
+        r.x += r.speed * dt;
+        if (r.x < -r.w * 2) r.x = W + r.w;
+        if (r.x > W + r.w * 2) r.x = -r.w;
+      }
+
+      for (const b of bubbles) {
+        b.y -= b.speed * dt;
+        b.phase += 2.2 * dt;
+        if (b.y < -20) {
+          b.y = H - rand(20, 50);
+          b.x = rand(20, W - 20);
+        }
+      }
+
+      for (const f of fishes) {
+        f.timer -= dt;
+        let dx = f.targetX - f.x;
+        let dy = f.targetY - f.y;
+        let dist = Math.hypot(dx, dy);
+        if (dist < 40 || f.timer <= 0) {
+          pickTarget(f);
+          dx = f.targetX - f.x;
+          dy = f.targetY - f.y;
+          dist = Math.hypot(dx, dy);
+        }
+        if (dist > 1) {
+          f.vx += ((dx / dist) * f.baseSpeed - f.vx) * (1.8 * dt);
+          f.vy += ((dy / dist) * f.baseSpeed - f.vy) * (1.8 * dt);
+        }
+        f.vy += Math.sin(t * 1.5 + f.phase) * 4 * dt;
+        f.x += f.vx * dt;
+        f.y += f.vy * dt;
+
+        const m = f.size * 1.5;
+        if (f.x < m) { f.x = m; f.vx = Math.abs(f.vx); }
+        if (f.x > W - m) { f.x = W - m; f.vx = -Math.abs(f.vx); }
+        if (f.y < m) { f.y = m; f.vy = Math.abs(f.vy); }
+        if (f.y > H - 65) { f.y = H - 65; f.vy = -Math.abs(f.vy); }
+
+        const speed = Math.hypot(f.vx, f.vy);
+        f.phase += (3.5 + speed * 0.06) * dt;
+      }
+
+      // Render
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, '#0c558a');
+      bg.addColorStop(1, '#041c38');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      // Light rays
+      for (const r of rays) {
+        const rg = ctx.createLinearGradient(r.x, 0, r.x + r.slant, H);
+        rg.addColorStop(0, `rgba(160, 235, 255, ${r.alpha})`);
+        rg.addColorStop(1, 'rgba(160, 235, 255, 0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath();
+        ctx.moveTo(r.x, 0);
+        ctx.lineTo(r.x + r.w, 0);
+        ctx.lineTo(r.x + r.w + r.slant, H);
+        ctx.lineTo(r.x + r.slant, H);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Sandy seabed
+      const sand = ctx.createLinearGradient(0, H - 60, 0, H);
+      sand.addColorStop(0, '#877652');
+      sand.addColorStop(1, '#52442d');
+      ctx.fillStyle = sand;
+      ctx.fillRect(0, H - 52, W, 52);
+
+      for (const pb of pebbles) {
+        ctx.fillStyle = `rgb(${pb.shade + 15}, ${pb.shade + 5}, ${pb.shade - 10})`;
+        ctx.beginPath();
+        ctx.ellipse(pb.x, pb.y, pb.rx, pb.ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Swaying plants
+      for (const p of plants) {
+        ctx.strokeStyle = `rgba(32, ${p.g}, 55, 0.85)`;
+        ctx.lineWidth = p.w * 0.45;
+        ctx.lineCap = 'round';
+        for (let b = 0; b < p.blades; b++) {
+          const bx = p.x + (b - p.blades * 0.5) * (p.w * 0.6);
+          const bh = p.h * (0.75 + 0.25 * Math.sin(b * 1.7));
+          const sway = Math.sin(t * 1.3 + p.phase + b * 0.5) * 24;
+          ctx.beginPath();
+          ctx.moveTo(bx, H - 22);
+          ctx.bezierCurveTo(
+            bx + sway * 0.3, H - 22 - bh * 0.35,
+            bx + sway * 0.7, H - 22 - bh * 0.70,
+            bx + sway, H - 22 - bh
+          );
+          ctx.stroke();
+        }
+      }
+
+      // Fish
+      for (const f of fishes) drawFish(f);
+
+      // Bubbles
+      ctx.strokeStyle = 'rgba(220, 248, 255, 0.6)';
+      ctx.lineWidth = 1.2;
+      for (const b of bubbles) {
+        const bx = b.x + Math.sin(b.phase) * b.amp;
+        ctx.beginPath();
+        ctx.arc(bx, b.y, b.r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+        ctx.beginPath();
+        ctx.arc(bx - b.r * 0.3, b.y - b.r * 0.3, b.r * 0.25, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      requestAnimationFrame(frame);
+    }
+
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
